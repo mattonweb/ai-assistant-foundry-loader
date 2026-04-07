@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/Deployables/">
+    <Project Path="Foundry.App.Loader/Foundry.App.Loader.csproj" Id="43b2f569-3f51-4969-9cf7-70aa3365349d" />
+  </Folder>
   <Folder Name="/Solution Items/">
     <File Path=".editorconfig" />
   </Folder>
