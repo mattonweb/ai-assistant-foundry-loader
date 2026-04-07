@@ -1,0 +1,22 @@
+[*.cs]
+
+# SA1101: Prefix local calls with this
+dotnet_diagnostic.SA1101.severity = none
+
+# SA1200: Using directive should appear within a namespace declaration
+dotnet_diagnostic.SA1200.severity = none
+
+# SA1600: Elements should be documented
+dotnet_diagnostic.SA1600.severity = none
+
+# SA1611: The documentation for parameter is missing
+dotnet_diagnostic.SA1611.severity = none
+
+# SA1615: Element return value should be documented
+dotnet_diagnostic.SA1615.severity = none
+
+# SA1009: Closing parenthesis should be followed by a space (conflicts with null-forgiving operator)
+dotnet_diagnostic.SA1009.severity = none
+
+# SA1516: Elements should be separated by blank line (false positive with top-level statements)
+dotnet_diagnostic.SA1516.severity = none
