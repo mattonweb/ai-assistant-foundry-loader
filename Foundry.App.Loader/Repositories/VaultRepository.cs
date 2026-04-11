@@ -77,6 +77,7 @@ public class VaultRepository
             groups.Add(new SkillGroup
             {
                 GroupName = groupDir.Name,
+                Aliases = ReadAliasesFromReadme(groupDir),
                 Variants = variants,
             });
         }
@@ -140,5 +141,67 @@ public class VaultRepository
     public void EnsureGroupDirectory(string groupName)
     {
         Directory.CreateDirectory(Path.Combine(_config.VaultPath, groupName));
+    }
+
+    /// <summary>
+    ///     Reads the aliases list from a group README.md's YAML frontmatter.
+    ///     Expects format: aliases: [alias1, alias2] or aliases: [] on a single line.
+    ///     Returns an empty list if the file does not exist or has no aliases.
+    /// </summary>
+    private static List<string> ReadAliasesFromReadme(DirectoryInfo groupDir)
+    {
+        var readmePath = Path.Combine(groupDir.FullName, "README.md");
+        if (!File.Exists(readmePath))
+        {
+            return new List<string>();
+        }
+
+        var content = File.ReadAllText(readmePath);
+
+        // Quick check: must start with frontmatter.
+        if (!content.TrimStart().StartsWith("---"))
+        {
+            return new List<string>();
+        }
+
+        // Find the closing --- delimiter.
+        var firstDash = content.IndexOf("---", StringComparison.Ordinal);
+        var secondDash = content.IndexOf("---", firstDash + 3, StringComparison.Ordinal);
+        if (secondDash < 0)
+        {
+            return new List<string>();
+        }
+
+        var frontmatter = content[(firstDash + 3)..secondDash];
+
+        // Find the aliases line: "aliases: [val1, val2]" or "aliases: []".
+        foreach (var line in frontmatter.Split('\n'))
+        {
+            var trimmed = line.Trim();
+            if (!trimmed.StartsWith("aliases:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var value = trimmed["aliases:".Length..].Trim();
+
+            // Parse bracket list: [val1, val2, val3]
+            if (value.StartsWith('[') && value.EndsWith(']'))
+            {
+                var inner = value[1..^1];
+                if (string.IsNullOrWhiteSpace(inner))
+                {
+                    return new List<string>();
+                }
+
+                return inner
+                    .Split(',')
+                    .Select(s => s.Trim().Trim('"', '\''))
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .ToList();
+            }
+        }
+
+        return new List<string>();
     }
 }

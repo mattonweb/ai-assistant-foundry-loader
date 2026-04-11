@@ -34,7 +34,7 @@ public class FuzzyMatchService
             .Select(g => new
             {
                 Group = g,
-                Score = ScoreMatch(skillFolderName, g.GroupName),
+                Score = ScoreGroupMatch(skillFolderName, g),
             })
             .Where(x => x.Score >= MinScore)
             .OrderByDescending(x => x.Score)
@@ -101,7 +101,23 @@ public class FuzzyMatchService
     }
 
     /// <summary>
-    ///     Scores how well a skill folder name matches a vault group name.
+    ///     Scores a skill folder name against a group's name and all its aliases,
+    ///     returning the highest score found.
+    /// </summary>
+    internal static int ScoreGroupMatch(string skillFolderName, SkillGroup group)
+    {
+        var best = ScoreMatch(skillFolderName, group.GroupName);
+
+        foreach (var alias in group.Aliases)
+        {
+            best = Math.Max(best, ScoreMatch(skillFolderName, alias));
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    ///     Scores how well a skill folder name matches a single candidate name.
     ///     Combines fuzzy matching with a token-containment boost so that
     ///     substring matches (e.g. "copywriting" inside "writer-copywriting")
     ///     are always surfaced.

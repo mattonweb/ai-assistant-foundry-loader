@@ -8,6 +8,12 @@ public class SkillGroup
 {
     public string GroupName { get; set; } = string.Empty;
 
+    /// <summary>
+    ///     Gets or sets alternative names for this group, read from the README.md frontmatter.
+    ///     Used by fuzzy matching to improve skill-to-group assignment.
+    /// </summary>
+    public List<string> Aliases { get; set; } = new ();
+
     public List<SkillVariant> Variants { get; set; } = new ();
 }
 

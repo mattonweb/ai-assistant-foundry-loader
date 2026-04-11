@@ -4,10 +4,27 @@ using Foundry.App.Loader.Entities;
 using Foundry.App.Loader.Repositories;
 using Foundry.App.Loader.Services;
 
-// ── One-time lint command ────────────────────────────────────────────────────
+// ── Utility commands ─────────────────────────────────────────────────────────
 if (args.Length == 2 && args[0] == "--lint-vault")
 {
     LintVault.Run(args[1]);
+    return;
+}
+
+if (args.Length == 1 && args[0] == "--regenerate-index")
+{
+    // Quick path to regenerate index files without processing any repos.
+    // Useful after manual vault edits (merges, renames, frontmatter changes).
+    var cfgJson = await File.ReadAllTextAsync("repos.json");
+    var cfg = JsonSerializer.Deserialize<AppConfig>(cfgJson, new JsonSerializerOptions
+    {
+        PropertyNameCaseInsensitive = true,
+    }) ?? throw new InvalidOperationException("Could not read repos.json.");
+    var vault = new VaultRepository(cfg);
+    var idx = new IndexService(cfg, vault);
+    Console.WriteLine("Regenerating index files...");
+    idx.Regenerate();
+    Console.WriteLine("Done.");
     return;
 }
 
