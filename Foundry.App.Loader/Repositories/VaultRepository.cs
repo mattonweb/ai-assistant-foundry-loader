@@ -58,10 +58,15 @@ public class VaultRepository
             {
                 foreach (var skillDir in ownerDir.GetDirectories().OrderBy(d => d.Name))
                 {
+                    // Detect the primary marker file: SKILL.md or the first .instructions.md.
+                    var markerFile = skillDir.GetFiles(_config.SkillFileName).FirstOrDefault()
+                                    ?? skillDir.GetFiles($"*{_config.InstructionFilePattern}").FirstOrDefault();
+
                     variants.Add(new SkillVariant
                     {
                         Owner = ownerDir.Name,
                         SkillFolder = skillDir.Name,
+                        MarkerFile = markerFile?.Name ?? _config.SkillFileName,
                     });
                 }
             }

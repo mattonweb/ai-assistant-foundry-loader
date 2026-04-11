@@ -4,6 +4,11 @@
   ],
   "vaultPath": "C:\\AI Assistant Foundry",
   "skillFileName": "SKILL.md",
+  "instructionFilePattern": ".instructions.md",
+  "scanModes": [
+    "skills",
+    "instructions"
+  ],
   "allowedExtensions": [
     ".md",
     ".txt",

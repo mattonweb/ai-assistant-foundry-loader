@@ -19,4 +19,11 @@ public class SkillVariant
     public string Owner { get; set; } = string.Empty;
 
     public string SkillFolder { get; set; } = string.Empty;
+
+    /// <summary>
+    ///     Gets or sets the primary file to link to in index files.
+    ///     For skill folders this is "SKILL.md"; for instruction files it is the full filename
+    ///     (e.g. "clean-architecture.instructions.md").
+    /// </summary>
+    public string MarkerFile { get; set; } = string.Empty;
 }

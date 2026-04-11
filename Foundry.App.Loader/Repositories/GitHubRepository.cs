@@ -23,11 +23,11 @@ public class GitHubRepository
     }
 
     /// <summary>
-    ///     Returns all folders in the repo that contain a SKILL.md file,
-    ///     searching the entire repo tree in a single API call.
-    ///     Returns the folder's path and Git tree SHA for use in recursive download.
+    ///     Discovers all archivable items in a repo — both SKILL.md folders and standalone
+    ///     .instructions.md files — in a single API call.
+    ///     Which types are scanned is controlled by <see cref="AppConfig.ScanModes"/>.
     /// </summary>
-    public async Task<List<(string FolderName, string Sha)>> GetSkillFoldersAsync(string owner, string repo)
+    public async Task<List<DiscoveredSkill>> DiscoverSkillsAsync(string owner, string repo)
     {
         TreeResponse tree;
         try
@@ -41,24 +41,63 @@ public class GitHubRepository
 
         if (tree.Truncated)
         {
-            Console.WriteLine("  [warning] GitHub truncated the repo tree. Some skill folders may be missing.");
+            Console.WriteLine("  [warning] GitHub truncated the repo tree. Some items may be missing.");
         }
 
-        // Find all SKILL.md blobs and extract their parent folder paths.
-        var skillFilePaths = tree.Tree
-            .Where(t => t.Type == TreeType.Blob &&
-                        Path.GetFileName(t.Path).Equals(_config.SkillFileName, StringComparison.OrdinalIgnoreCase))
-            .Select(t => Path.GetDirectoryName(t.Path)?.Replace('\\', '/') ?? string.Empty)
-            .Where(dir => !string.IsNullOrEmpty(dir))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var results = new List<DiscoveredSkill>();
 
-        // Match parent folder paths to their tree entries to get the SHA.
-        var result = tree.Tree
-            .Where(t => t.Type == TreeType.Tree && skillFilePaths.Contains(t.Path))
-            .Select(t => (t.Path, t.Sha))
-            .ToList();
+        // ── Pass 1: SKILL.md folders ─────────────────────────────────────────
+        if (_config.ScanModes.Contains("skills", StringComparer.OrdinalIgnoreCase))
+        {
+            var skillFilePaths = tree.Tree
+                .Where(t => t.Type == TreeType.Blob &&
+                            Path.GetFileName(t.Path)
+                                .Equals(_config.SkillFileName, StringComparison.OrdinalIgnoreCase))
+                .Select(t => Path.GetDirectoryName(t.Path)?.Replace('\\', '/') ?? string.Empty)
+                .Where(dir => !string.IsNullOrEmpty(dir))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        return result;
+            var folderSkills = tree.Tree
+                .Where(t => t.Type == TreeType.Tree && skillFilePaths.Contains(t.Path))
+                .Select(t => new DiscoveredSkill
+                {
+                    DisplayName = t.Path.Contains('/')
+                        ? t.Path[(t.Path.LastIndexOf('/') + 1)..]
+                        : t.Path,
+                    RepoPath = t.Path,
+                    Kind = SkillKind.Folder,
+                    TreeSha = t.Sha,
+                    FileName = string.Empty,
+                });
+
+            results.AddRange(folderSkills);
+        }
+
+        // ── Pass 2: .instructions.md files ───────────────────────────────────
+        if (_config.ScanModes.Contains("instructions", StringComparer.OrdinalIgnoreCase))
+        {
+            var instructionFiles = tree.Tree
+                .Where(t => t.Type == TreeType.Blob &&
+                            t.Path.EndsWith(_config.InstructionFilePattern, StringComparison.OrdinalIgnoreCase))
+                .Select(t =>
+                {
+                    var fileName = Path.GetFileName(t.Path);
+                    var displayName = fileName[..^_config.InstructionFilePattern.Length];
+
+                    return new DiscoveredSkill
+                    {
+                        DisplayName = displayName,
+                        RepoPath = t.Path,
+                        Kind = SkillKind.InstructionFile,
+                        BlobSha = t.Sha,
+                        FileName = fileName,
+                    };
+                });
+
+            results.AddRange(instructionFiles);
+        }
+
+        return results;
     }
 
     /// <summary>
@@ -103,19 +142,7 @@ public class GitHubRepository
 
             try
             {
-                var blob = await _client.Git.Blob.Get(owner, repo, treeItem.Sha);
-
-                string content;
-                if (blob.Encoding == EncodingType.Base64)
-                {
-                    var cleaned = blob.Content.Replace("\n", string.Empty).Replace("\r", string.Empty);
-                    var bytes = Convert.FromBase64String(cleaned);
-                    content = System.Text.Encoding.UTF8.GetString(bytes);
-                }
-                else
-                {
-                    content = blob.Content;
-                }
+                var content = await DownloadBlobAsync(owner, repo, treeItem.Sha);
 
                 result.Add(new SkillFile
                 {
@@ -135,5 +162,45 @@ public class GitHubRepository
         }
 
         return result;
+    }
+
+    /// <summary>
+    ///     Downloads a single file by blob SHA. Used for standalone .instructions.md files.
+    /// </summary>
+    public async Task<SkillFile> DownloadSingleFileAsync(
+        string owner,
+        string repo,
+        string blobSha,
+        string fileName)
+    {
+        var content = await DownloadBlobAsync(owner, repo, blobSha);
+
+        Console.WriteLine($"    [downloaded] {fileName}");
+
+        return new SkillFile
+        {
+            RepoOwner = owner,
+            RepoName = repo,
+            RelativePath = fileName,
+            Extension = Path.GetExtension(fileName).ToLowerInvariant(),
+            Content = content,
+        };
+    }
+
+    /// <summary>
+    ///     Downloads a single blob by SHA and decodes its content to a UTF-8 string.
+    /// </summary>
+    private async Task<string> DownloadBlobAsync(string owner, string repo, string blobSha)
+    {
+        var blob = await _client.Git.Blob.Get(owner, repo, blobSha);
+
+        if (blob.Encoding == EncodingType.Base64)
+        {
+            var cleaned = blob.Content.Replace("\n", string.Empty).Replace("\r", string.Empty);
+            var bytes = Convert.FromBase64String(cleaned);
+            return System.Text.Encoding.UTF8.GetString(bytes);
+        }
+
+        return blob.Content;
     }
 }

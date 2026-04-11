@@ -49,7 +49,7 @@ public class IndexService
 
             foreach (var variant in group.Variants.OrderBy(v => v.Owner).ThenBy(v => v.SkillFolder))
             {
-                sb.AppendLine($"- [{variant.Owner}/{variant.SkillFolder}]({group.GroupName}/{variant.Owner}/{variant.SkillFolder}/{_config.SkillFileName})");
+                sb.AppendLine($"- [{variant.Owner}/{variant.SkillFolder}]({group.GroupName}/{variant.Owner}/{variant.SkillFolder}/{variant.MarkerFile})");
             }
 
             sb.AppendLine();
@@ -76,7 +76,7 @@ public class IndexService
 
             foreach (var variant in group.Variants.OrderBy(v => v.Owner).ThenBy(v => v.SkillFolder))
             {
-                sb.AppendLine($"| {variant.Owner} | {variant.SkillFolder} | [{_config.SkillFileName}]({variant.Owner}/{variant.SkillFolder}/{_config.SkillFileName}) |");
+                sb.AppendLine($"| {variant.Owner} | {variant.SkillFolder} | [{variant.MarkerFile}]({variant.Owner}/{variant.SkillFolder}/{variant.MarkerFile}) |");
             }
 
             sb.AppendLine();

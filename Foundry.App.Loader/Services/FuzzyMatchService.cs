@@ -18,13 +18,16 @@ public class FuzzyMatchService
         string skillFolderName,
         List<SkillGroup> existingGroups,
         int current,
-        int total)
+        int total,
+        SkillKind kind)
     {
+        var kindLabel = kind == SkillKind.InstructionFile ? "Instruction" : "Skill";
+
         Console.WriteLine();
         Console.WriteLine(new string('━', 52));
         Console.WriteLine($"  [{current} / {total}]");
-        Console.WriteLine($"  Repo:  {repoSlug}");
-        Console.WriteLine($"  Skill: {skillFolderName}");
+        Console.WriteLine($"  Repo:        {repoSlug}");
+        Console.WriteLine($"  {kindLabel + ":",-13} {skillFolderName}");
         Console.WriteLine();
 
         var scored = existingGroups

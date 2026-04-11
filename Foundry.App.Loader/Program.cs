@@ -53,6 +53,7 @@ var anyChanges = false;
 Console.WriteLine();
 Console.WriteLine("ai-assistant-foundry-loader");
 Console.WriteLine(new string('═', 52));
+Console.WriteLine($"  Scan modes: {string.Join(", ", config.ScanModes)}");
 
 foreach (var repoSlug in config.Repos)
 {
@@ -69,11 +70,11 @@ foreach (var repoSlug in config.Repos)
     Console.WriteLine();
     Console.WriteLine($"Repo: {repoSlug}");
 
-    // Fetch skill folders from GitHub
-    List<(string FolderName, string Sha)> skillFolders;
+    // Discover skills and instruction files from GitHub
+    List<DiscoveredSkill> discovered;
     try
     {
-        skillFolders = await githubRepo.GetSkillFoldersAsync(owner, repoName);
+        discovered = await githubRepo.DiscoverSkillsAsync(owner, repoName);
     }
     catch (Exception ex)
     {
@@ -81,49 +82,41 @@ foreach (var repoSlug in config.Repos)
         continue;
     }
 
-    if (skillFolders.Count == 0)
+    if (discovered.Count == 0)
     {
-        Console.WriteLine($"  No skill folders found (looking for folders containing {config.SkillFileName}).");
+        Console.WriteLine("  No skills or instruction files found.");
         continue;
     }
 
     // Separate already-archived from new so we can show an accurate total.
-    var alreadyArchived = skillFolders
-        .Where(sf => VaultRepository.IsAlreadyArchived(manifest, owner, repoName, sf.FolderName))
+    var alreadyArchived = discovered
+        .Where(d => VaultRepository.IsAlreadyArchived(manifest, owner, repoName, d.RepoPath))
         .ToList();
-    var pending = skillFolders
-        .Where(sf => !VaultRepository.IsAlreadyArchived(manifest, owner, repoName, sf.FolderName))
+    var pending = discovered
+        .Where(d => !VaultRepository.IsAlreadyArchived(manifest, owner, repoName, d.RepoPath))
         .ToList();
 
-    Console.WriteLine($"  Found {skillFolders.Count} skill(s) ({alreadyArchived.Count} already archived, {pending.Count} new).");
+    Console.WriteLine($"  Found {discovered.Count} item(s) ({alreadyArchived.Count} already archived, {pending.Count} new).");
 
-    foreach (var (skillFolderPath, _) in alreadyArchived)
+    foreach (var archived in alreadyArchived)
     {
-        var name = skillFolderPath.Contains('/')
-            ? skillFolderPath[(skillFolderPath.LastIndexOf('/') + 1)..]
-            : skillFolderPath;
-        Console.WriteLine($"  [skip] {name} — already in vault.");
+        Console.WriteLine($"  [skip] {archived.DisplayName} — already in vault.");
     }
 
-    var skillNumber = 0;
-    foreach (var (skillFolderPath, folderSha) in pending)
+    var itemNumber = 0;
+    foreach (var skill in pending)
     {
-        skillNumber++;
-
-        // Use the leaf folder name for the vault directory (e.g. "code-reviewer" from
-        // "plugins/antigravity-awesome-skills-claude/skills/code-reviewer").
-        var skillFolder = skillFolderPath.Contains('/')
-            ? skillFolderPath[(skillFolderPath.LastIndexOf('/') + 1)..]
-            : skillFolderPath;
+        itemNumber++;
 
         // Fuzzy match + interactive prompt
         var existingGroups = vaultRepo.GetExistingGroups();
         var groupName = fuzzyService.PromptForGroup(
             repoSlug,
-            skillFolder,
+            skill.DisplayName,
             existingGroups,
-            skillNumber,
-            pending.Count);
+            itemNumber,
+            pending.Count,
+            skill.Kind);
 
         if (groupName is null)
         {
@@ -131,13 +124,29 @@ foreach (var repoSlug in config.Repos)
             continue;
         }
 
-        // Download all allowed files from the skill folder
-        Console.WriteLine($"  Downloading {skillFolder}...");
+        // Download files
+        Console.WriteLine($"  Downloading {skill.DisplayName}...");
 
         List<SkillFile> files;
         try
         {
-            files = await githubRepo.DownloadSkillFilesAsync(owner, repoName, skillFolder, folderSha);
+            files = skill.Kind switch
+            {
+                SkillKind.Folder => await githubRepo.DownloadSkillFilesAsync(
+                    owner,
+                    repoName,
+                    skill.DisplayName,
+                    skill.TreeSha!),
+                SkillKind.InstructionFile => new List<SkillFile>
+                {
+                    await githubRepo.DownloadSingleFileAsync(
+                        owner,
+                        repoName,
+                        skill.BlobSha!,
+                        skill.FileName),
+                },
+                _ => throw new InvalidOperationException($"Unknown skill kind: {skill.Kind}"),
+            };
         }
         catch (Exception ex)
         {
@@ -147,28 +156,28 @@ foreach (var repoSlug in config.Repos)
 
         if (files.Count == 0)
         {
-            Console.WriteLine("  [warning] No allowed files found in skill folder. Nothing written.");
+            Console.WriteLine("  [warning] No allowed files found. Nothing written.");
             continue;
         }
 
         // Write to vault
         vaultRepo.EnsureGroupDirectory(groupName);
-        vaultRepo.WriteSkillFiles(groupName, owner, skillFolder, files);
+        vaultRepo.WriteSkillFiles(groupName, owner, skill.DisplayName, files);
 
         // Record in manifest immediately so progress survives an interrupted run.
-        // Store the full path so deduplication works correctly across runs.
+        // Store the full repo path so deduplication works correctly across runs.
         manifest.Sources.Add(new SkillSource
         {
             Owner = owner,
             Repo = repoName,
-            SkillFolder = skillFolderPath,
+            SkillFolder = skill.RepoPath,
             GroupName = groupName,
             ArchivedAt = DateTime.UtcNow,
         });
         vaultRepo.SaveManifest(manifest);
 
         anyChanges = true;
-        Console.WriteLine($"  [done] {files.Count} file(s) → {groupName}/{owner}/{skillFolder}/");
+        Console.WriteLine($"  [done] {files.Count} file(s) → {groupName}/{owner}/{skill.DisplayName}/");
     }
 }
 
