@@ -87,20 +87,43 @@ foreach (var repoSlug in config.Repos)
         continue;
     }
 
-    Console.WriteLine($"  Found {skillFolders.Count} skill(s).");
+    // Separate already-archived from new so we can show an accurate total.
+    var alreadyArchived = skillFolders
+        .Where(sf => VaultRepository.IsAlreadyArchived(manifest, owner, repoName, sf.FolderName))
+        .ToList();
+    var pending = skillFolders
+        .Where(sf => !VaultRepository.IsAlreadyArchived(manifest, owner, repoName, sf.FolderName))
+        .ToList();
 
-    foreach (var (skillFolder, folderSha) in skillFolders)
+    Console.WriteLine($"  Found {skillFolders.Count} skill(s) ({alreadyArchived.Count} already archived, {pending.Count} new).");
+
+    foreach (var (skillFolderPath, _) in alreadyArchived)
     {
-        // Skip if already archived
-        if (VaultRepository.IsAlreadyArchived(manifest, owner, repoName, skillFolder))
-        {
-            Console.WriteLine($"  [skip] {skillFolder} — already in vault.");
-            continue;
-        }
+        var name = skillFolderPath.Contains('/')
+            ? skillFolderPath[(skillFolderPath.LastIndexOf('/') + 1)..]
+            : skillFolderPath;
+        Console.WriteLine($"  [skip] {name} — already in vault.");
+    }
+
+    var skillNumber = 0;
+    foreach (var (skillFolderPath, folderSha) in pending)
+    {
+        skillNumber++;
+
+        // Use the leaf folder name for the vault directory (e.g. "code-reviewer" from
+        // "plugins/antigravity-awesome-skills-claude/skills/code-reviewer").
+        var skillFolder = skillFolderPath.Contains('/')
+            ? skillFolderPath[(skillFolderPath.LastIndexOf('/') + 1)..]
+            : skillFolderPath;
 
         // Fuzzy match + interactive prompt
         var existingGroups = vaultRepo.GetExistingGroups();
-        var groupName = fuzzyService.PromptForGroup(repoSlug, skillFolder, existingGroups);
+        var groupName = fuzzyService.PromptForGroup(
+            repoSlug,
+            skillFolder,
+            existingGroups,
+            skillNumber,
+            pending.Count);
 
         if (groupName is null)
         {
@@ -130,21 +153,22 @@ foreach (var repoSlug in config.Repos)
 
         // Write to vault
         vaultRepo.EnsureGroupDirectory(groupName);
-        vaultRepo.WriteSkillFiles(groupName, owner, files);
+        vaultRepo.WriteSkillFiles(groupName, owner, skillFolder, files);
 
-        // Record in manifest immediately so progress survives an interrupted run
+        // Record in manifest immediately so progress survives an interrupted run.
+        // Store the full path so deduplication works correctly across runs.
         manifest.Sources.Add(new SkillSource
         {
             Owner = owner,
             Repo = repoName,
-            SkillFolder = skillFolder,
+            SkillFolder = skillFolderPath,
             GroupName = groupName,
             ArchivedAt = DateTime.UtcNow,
         });
         vaultRepo.SaveManifest(manifest);
 
         anyChanges = true;
-        Console.WriteLine($"  [done] {files.Count} file(s) → {groupName}/{owner}/");
+        Console.WriteLine($"  [done] {files.Count} file(s) → {groupName}/{owner}/{skillFolder}/");
     }
 }
 

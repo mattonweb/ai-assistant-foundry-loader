@@ -32,7 +32,7 @@ public class VaultRepository
     }
 
     /// <summary>
-    ///     Returns all skill group folders in the vault, each with their list of source owner subfolders.
+    ///     Returns all skill group folders in the vault, each with their list of owner/skill-folder variants.
     ///     Skips hidden folders (starting with '.').
     /// </summary>
     public List<SkillGroup> GetExistingGroups()
@@ -52,16 +52,24 @@ public class VaultRepository
                 continue;
             }
 
-            var owners = groupDir
-                .GetDirectories()
-                .Select(d => d.Name)
-                .OrderBy(n => n)
-                .ToList();
+            var variants = new List<SkillVariant>();
+
+            foreach (var ownerDir in groupDir.GetDirectories().OrderBy(d => d.Name))
+            {
+                foreach (var skillDir in ownerDir.GetDirectories().OrderBy(d => d.Name))
+                {
+                    variants.Add(new SkillVariant
+                    {
+                        Owner = ownerDir.Name,
+                        SkillFolder = skillDir.Name,
+                    });
+                }
+            }
 
             groups.Add(new SkillGroup
             {
                 GroupName = groupDir.Name,
-                SourceOwners = owners,
+                Variants = variants,
             });
         }
 
@@ -103,14 +111,14 @@ public class VaultRepository
     }
 
     /// <summary>
-    ///     Writes all downloaded skill files into the vault under {groupName}/{owner}/.
+    ///     Writes all downloaded skill files into the vault under {groupName}/{owner}/{skillFolder}/.
     ///     Recreates the original subfolder structure (e.g. references/, scripts/).
     /// </summary>
-    public void WriteSkillFiles(string groupName, string owner, List<SkillFile> files)
+    public void WriteSkillFiles(string groupName, string owner, string skillFolder, List<SkillFile> files)
     {
         foreach (var file in files)
         {
-            var targetPath = Path.Combine(_config.VaultPath, groupName, owner, file.RelativePath);
+            var targetPath = Path.Combine(_config.VaultPath, groupName, owner, skillFolder, file.RelativePath);
             var targetDir = Path.GetDirectoryName(targetPath)!;
 
             Directory.CreateDirectory(targetDir);

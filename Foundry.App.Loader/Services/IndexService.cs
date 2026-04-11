@@ -39,7 +39,7 @@ public class IndexService
         var sb = new StringBuilder();
         sb.AppendLine("# skill index");
         sb.AppendLine();
-        sb.AppendLine($"*{groups.Count} skill group(s) — {groups.Sum(g => g.SourceOwners.Count)} total variant(s)*");
+        sb.AppendLine($"*{groups.Count} skill group(s) — {groups.Sum(g => g.Variants.Count)} total variant(s)*");
         sb.AppendLine();
 
         foreach (var group in groups)
@@ -47,9 +47,9 @@ public class IndexService
             sb.AppendLine($"## {group.GroupName}");
             sb.AppendLine();
 
-            foreach (var owner in group.SourceOwners.OrderBy(o => o))
+            foreach (var variant in group.Variants.OrderBy(v => v.Owner).ThenBy(v => v.SkillFolder))
             {
-                sb.AppendLine($"- [{owner}]({group.GroupName}/{owner}/{_config.SkillFileName})");
+                sb.AppendLine($"- [{variant.Owner}/{variant.SkillFolder}]({group.GroupName}/{variant.Owner}/{variant.SkillFolder}/{_config.SkillFileName})");
             }
 
             sb.AppendLine();
@@ -64,19 +64,19 @@ public class IndexService
     {
         foreach (var group in groups)
         {
-            var count = group.SourceOwners.Count;
+            var count = group.Variants.Count;
             var sb = new StringBuilder();
 
             sb.AppendLine($"# {group.GroupName}");
             sb.AppendLine();
-            sb.AppendLine($"Variants from {count} source {(count == 1 ? "repo" : "repos")}.");
+            sb.AppendLine($"{count} skill variant(s).");
             sb.AppendLine();
-            sb.AppendLine("| Source | Skill |");
-            sb.AppendLine("|---|---|");
+            sb.AppendLine("| Source | Skill Folder | Skill |");
+            sb.AppendLine("|---|---|---|");
 
-            foreach (var owner in group.SourceOwners.OrderBy(o => o))
+            foreach (var variant in group.Variants.OrderBy(v => v.Owner).ThenBy(v => v.SkillFolder))
             {
-                sb.AppendLine($"| {owner} | [{_config.SkillFileName}]({owner}/{_config.SkillFileName}) |");
+                sb.AppendLine($"| {variant.Owner} | {variant.SkillFolder} | [{_config.SkillFileName}]({variant.Owner}/{variant.SkillFolder}/{_config.SkillFileName}) |");
             }
 
             sb.AppendLine();
