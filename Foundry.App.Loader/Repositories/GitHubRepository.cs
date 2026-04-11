@@ -49,10 +49,30 @@ public class GitHubRepository
         // ── Pass 1: SKILL.md folders ─────────────────────────────────────────
         if (_config.ScanModes.Contains("skills", StringComparer.OrdinalIgnoreCase))
         {
-            var skillFilePaths = tree.Tree
+            var skillBlobs = tree.Tree
                 .Where(t => t.Type == TreeType.Blob &&
                             Path.GetFileName(t.Path)
                                 .Equals(_config.SkillFileName, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            // Check for SKILL.md at the repo root (folder path is empty).
+            var hasRootSkill = skillBlobs.Any(
+                t => (Path.GetDirectoryName(t.Path)?.Replace('\\', '/') ?? string.Empty) == string.Empty);
+
+            if (hasRootSkill)
+            {
+                results.Add(new DiscoveredSkill
+                {
+                    DisplayName = repo,
+                    RepoPath = ".",
+                    Kind = SkillKind.Folder,
+                    TreeSha = tree.Sha,
+                    FileName = string.Empty,
+                });
+            }
+
+            // Handle SKILL.md files in subdirectories.
+            var skillFilePaths = skillBlobs
                 .Select(t => Path.GetDirectoryName(t.Path)?.Replace('\\', '/') ?? string.Empty)
                 .Where(dir => !string.IsNullOrEmpty(dir))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
