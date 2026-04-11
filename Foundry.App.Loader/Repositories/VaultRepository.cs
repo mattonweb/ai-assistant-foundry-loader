@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Foundry.App.Loader.Entities;
 
@@ -10,6 +11,8 @@ public class VaultRepository
         WriteIndented = true,
         PropertyNameCaseInsensitive = true,
     };
+
+    private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
 
     private readonly AppConfig _config;
     private readonly string _manifestPath;
@@ -127,7 +130,7 @@ public class VaultRepository
             var targetDir = Path.GetDirectoryName(targetPath)!;
 
             Directory.CreateDirectory(targetDir);
-            File.WriteAllText(targetPath, file.Content, System.Text.Encoding.UTF8);
+            File.WriteAllText(targetPath, file.Content, Utf8NoBom);
         }
     }
 

@@ -1,7 +1,15 @@
 using System.Text.Json;
+using Foundry.App.Loader;
 using Foundry.App.Loader.Entities;
 using Foundry.App.Loader.Repositories;
 using Foundry.App.Loader.Services;
+
+// ── One-time lint command ────────────────────────────────────────────────────
+if (args.Length == 2 && args[0] == "--lint-vault")
+{
+    LintVault.Run(args[1]);
+    return;
+}
 
 // ── Load config ───────────────────────────────────────────────────────────────
 const string ConfigFile = "repos.json";
@@ -152,6 +160,12 @@ foreach (var repoSlug in config.Repos)
         {
             Console.WriteLine($"  [error] Download failed: {ex.Message}");
             continue;
+        }
+
+        // Lint markdown files before writing to vault
+        foreach (var file in files.Where(f => f.Extension == ".md"))
+        {
+            file.Content = MarkdownLintService.Fix(file.Content);
         }
 
         if (files.Count == 0)
