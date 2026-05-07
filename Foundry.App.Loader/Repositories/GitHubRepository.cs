@@ -6,6 +6,7 @@ namespace Foundry.App.Loader.Repositories;
 public class GitHubRepository
 {
     private const string TokenEnvironmentVariable = "GITHUB_TOKEN";
+    private const string SymlinkMode = "120000";
 
     private readonly GitHubClient _client;
     private readonly AppConfig _config;
@@ -51,6 +52,7 @@ public class GitHubRepository
         {
             var skillBlobs = tree.Tree
                 .Where(t => t.Type == TreeType.Blob &&
+                            t.Mode != SymlinkMode &&
                             Path.GetFileName(t.Path)
                                 .Equals(_config.SkillFileName, StringComparison.OrdinalIgnoreCase))
                 .ToList();
@@ -98,6 +100,7 @@ public class GitHubRepository
         {
             var instructionFiles = tree.Tree
                 .Where(t => t.Type == TreeType.Blob &&
+                            t.Mode != SymlinkMode &&
                             t.Path.EndsWith(_config.InstructionFilePattern, StringComparison.OrdinalIgnoreCase))
                 .Select(t =>
                 {
@@ -152,6 +155,12 @@ public class GitHubRepository
 
         foreach (var treeItem in blobs)
         {
+            if (treeItem.Mode == SymlinkMode)
+            {
+                Console.WriteLine($"    [skipped: symlink] {treeItem.Path}");
+                continue;
+            }
+
             var ext = Path.GetExtension(treeItem.Path).ToLowerInvariant();
 
             if (!_config.AllowedExtensions.Contains(ext))
