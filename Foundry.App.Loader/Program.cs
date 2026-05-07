@@ -28,6 +28,22 @@ if (args.Length == 1 && args[0] == "--regenerate-index")
     return;
 }
 
+if (args.Length >= 1 && args[0] == "--clean-symlinks")
+{
+    // Removes git-symlink artifacts that the loader wrote into the vault before it
+    // learned to skip mode-120000 blobs. Default is dry-run; pass --apply to execute.
+    var apply = args.Length >= 2 && args[1] == "--apply";
+
+    var cfgJson = await File.ReadAllTextAsync("repos.json");
+    var cfg = JsonSerializer.Deserialize<AppConfig>(cfgJson, new JsonSerializerOptions
+    {
+        PropertyNameCaseInsensitive = true,
+    }) ?? throw new InvalidOperationException("Could not read repos.json.");
+
+    CleanSymlinks.Run(cfg, apply);
+    return;
+}
+
 // ── Load config ───────────────────────────────────────────────────────────────
 const string ConfigFile = "repos.json";
 
